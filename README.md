@@ -78,9 +78,9 @@ generations) away, which is expected where mean accuracy sits right at 0.99.
 The full comparison is on the dashboard's **Reproduction** tab and is printed
 by `python -m dnastore reproduce`.
 
-## Extensions beyond the report
+## Extensions
 
-Each of these comes from the report's *Limitations* and *Future Work*
+Each of these comes from *Limitations* and *Future Work*
 sections:
 
 - **A decoder that uses its CRC.** The report's rule needs intact reads to
