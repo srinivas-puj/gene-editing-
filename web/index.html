@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Microbial DNA Storage Simulator</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true" class="logo"><path d="M9 3c0 9 14 9 14 18s-14 9-14 8M23 3c0 9-14 9-14 18s14 9 14 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M11 8h10M11 24h10M13 12h6M13 20h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".55"/></svg>
+    <div>
+      <h1>Microbial DNA Storage</h1>
+      <p>Statistical simulation of a file stored in a living, evolving population</p>
+    </div>
+  </div>
+  <nav role="tablist" aria-label="Sections">
+    <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
+    <button role="tab" data-tab="encoder">Encoder</button>
+    <button role="tab" data-tab="reproduction">Reproduction</button>
+    <button role="tab" data-tab="simulator">Simulator</button>
+    <button role="tab" data-tab="archive">Living archive</button>
+    <button role="tab" data-tab="extensions">Extensions</button>
+  </nav>
+  <button class="theme-toggle" id="themeToggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z" fill="currentColor"/></svg>
+  </button>
+</header>
+
+<main>
+  <!-- OVERVIEW ------------------------------------------------------------>
+  <section id="tab-overview" class="tab active" role="tabpanel">
+    <div class="hero">
+      <div class="hero-text">
+        <p class="eyebrow">Research question</p>
+        <h2>Does a file stored in microbial DNA stay readable as the population evolves?</h2>
+        <p class="lede">A 4&nbsp;kB file is split into 200 DNA fragments and stored with one to four copies each.
+          A population of 1,000 cells copies them for up to 3,000 generations under mutation, selection
+          and genetic drift. The file is then read back from sampled sequencing reads.</p>
+      </div>
+      <div class="hero-stats" id="heroStats"></div>
+    </div>
+
+    <h3 class="section-title">The pipeline</h3>
+    <ol class="pipeline">
+      <li><span class="step">1</span><strong>Encode</strong><p>Bytes &rarr; 100-nt fragments: 12-nt index, 80-nt payload (160 bits), 8-nt CRC.</p></li>
+      <li><span class="step">2</span><strong>Store &times;R</strong><p>Each fragment is inserted R = 1&ndash;4 times. Density = 1.6/R bits per base.</p></li>
+      <li><span class="step">3</span><strong>Evolve</strong><p>Wright&ndash;Fisher: selection (1+s), mutation q = 1&minus;(1&minus;u)<sup>L</sup>, binomial drift.</p></li>
+      <li><span class="step">4</span><strong>Sequence</strong><p>Poisson(C) reads per copy, per-base error e = 0.005.</p></li>
+      <li><span class="step">5</span><strong>Decode</strong><p>Majority vote per fragment; a fragment is recovered if any copy decodes.</p></li>
+    </ol>
+
+    <div class="grid-2">
+      <div class="card">
+        <h3>Key finding</h3>
+        <p>At u = 10<sup>&minus;6</sup>, four copies keep <b id="kfNeutral">99.7%</b> of fragments at
+          generation 3,000 when damage is neutral, but only <b id="kfSelect">2.2%</b> when damaged variants
+          grow 1% faster. Repetition protects against drift; it does not protect against selection.</p>
+        <div id="chartOverview" class="chart" aria-label="Recovery under neutral and selected conditions"></div>
+      </div>
+      <div class="card">
+        <h3>What this project adds to the report</h3>
+        <ul class="checks">
+          <li><b>Independent reproduction.</b> The report notes its code, seeds and trial outputs were not supplied.
+            This simulator re-implements the model from the equations and reproduces the reported values,
+            with 95% intervals. <a href="#" data-goto="reproduction">See the comparison &rarr;</a></li>
+          <li><b>A working codec.</b> Real bytes go in, real reads come out, and a CRC-checked decoder rebuilds the file.
+            <a href="#" data-goto="archive">Try it &rarr;</a></li>
+          <li><b>The future-work items, implemented:</b> outer Reed&ndash;Solomon code, linked failures across copies,
+            a decoder that uses its CRC, sequence whitening and uncertainty intervals.
+            <a href="#" data-goto="extensions">Results &rarr;</a></li>
+        </ul>
+        <p class="muted small" id="provenance"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ENCODER ------------------------------------------------------------->
+  <section id="tab-encoder" class="tab" role="tabpanel">
+    <div class="split">
+      <div class="card controls">
+        <h3>Encode a message</h3>
+        <label for="encText">Text (UTF-8, up to 4,000 bytes)</label>
+        <textarea id="encText" rows="6">DNA can hold data for thousands of years. Can a living cell?</textarea>
+        <div class="row">
+          <label class="switch"><input type="checkbox" id="encWhiten" checked> Whitening</label>
+          <label>Outer RS parity
+            <input type="number" id="encParity" min="0" max="56" value="0">
+          </label>
+        </div>
+        <p class="muted small">Whitening XORs each payload with an index-seeded keystream to break up runs of one base.
+          Parity adds Reed&ndash;Solomon blocks: any k of k+m fragments rebuild the file.</p>
+        <div id="encStats" class="stat-row"></div>
+      </div>
+      <div class="card">
+        <h3>Fragments <span class="legend-inline"><i class="seg idx"></i>index <i class="seg pay"></i>payload <i class="seg crc"></i>CRC</span></h3>
+        <div id="encFragments" class="fragments"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- REPRODUCTION -------------------------------------------------------->
+  <section id="tab-reproduction" class="tab" role="tabpanel">
+    <div class="banner" id="reproBanner"></div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Fig. 1 &mdash; Neutral payload, single copy</h3>
+        <p class="muted small">Simulated recovery accuracy (R = 1, s = 0, C = 30) against the reference curve e<sup>&minus;qg</sup>.
+          Open markers are the values printed in the report.</p>
+        <div id="chartFig1" class="chart"></div>
+      </div>
+      <div class="card">
+        <h3>Fig. 2 &mdash; Damaged variants favoured (s = 0.01)</h3>
+        <p class="muted small">u = 10<sup>&minus;6</sup>, C = 30. Shaded bands are 95% intervals over runs.</p>
+        <div id="chartFig2" class="chart"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Reported vs reproduced</h3>
+      <div class="table-wrap"><table id="compareTable" class="data"></table></div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h3>Table IV &mdash; Sequencing depth (gen 300, u = 10<sup>&minus;6</sup>, s = 0.01)</h3>
+        <div class="table-wrap"><table id="tableIV" class="data"></table></div>
+      </div>
+      <div class="card">
+        <h3>Table V &mdash; First checkpoint below 99% recovery</h3>
+        <p class="muted small">Report / reproduced. Checkpoints are every 150 generations, so a one-step difference is within sampling noise near the threshold.</p>
+        <div class="table-wrap"><table id="tableV" class="data"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SIMULATOR ----------------------------------------------------------->
+  <section id="tab-simulator" class="tab" role="tabpanel">
+    <div class="split">
+      <form class="card controls" id="simForm">
+        <h3>Parameters</h3>
+        <label>Mutation rate u <output id="o_u"></output>
+          <input type="range" name="logu" min="-8" max="-4" step="0.25" value="-6"></label>
+        <label>Selection s <output id="o_s"></output>
+          <input type="range" name="s" min="-0.01" max="0.03" step="0.0025" value="0"></label>
+        <label>Population P <output id="o_P"></output>
+          <input type="range" name="logP" min="2" max="4" step="0.25" value="3"></label>
+        <label>Coverage C <output id="o_C"></output>
+          <input type="range" name="coverage" min="1" max="100" step="1" value="30"></label>
+        <label>Generations <output id="o_g"></output>
+          <input type="range" name="generations" min="300" max="6000" step="300" value="3000"></label>
+        <label>Linked damage rate <output id="o_l"></output>
+          <input type="range" name="logl" min="-9" max="-5" step="0.25" value="-9"></label>
+        <label>Outer RS parity fragments <output id="o_m"></output>
+          <input type="range" name="parity" min="0" max="56" step="1" value="0"></label>
+        <label>Runs <output id="o_r"></output>
+          <input type="range" name="runs" min="10" max="200" step="10" value="40"></label>
+        <fieldset class="seg-control">
+          <legend>Decoder</legend>
+          <label><input type="radio" name="decoder" value="paper" checked> Report (majority)</label>
+          <label><input type="radio" name="decoder" value="crc"> CRC-filtered</label>
+        </fieldset>
+        <button type="submit" class="primary" id="simRun">Run simulation</button>
+        <p class="muted small" id="simStatus"></p>
+      </form>
+      <div>
+        <div class="card">
+          <h3>Mean recovery accuracy</h3>
+          <div id="chartSimAcc" class="chart"></div>
+        </div>
+        <div class="card">
+          <h3>Full-file recovery probability</h3>
+          <div id="chartSimFull" class="chart"></div>
+        </div>
+        <div class="card"><div id="simSummary" class="stat-row"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LIVING ARCHIVE ------------------------------------------------------>
+  <section id="tab-archive" class="tab" role="tabpanel">
+    <div class="split">
+      <form class="card controls" id="arcForm">
+        <h3>Store a message in a population</h3>
+        <label for="arcText">Message</label>
+        <textarea id="arcText" name="text" rows="5">The quick brown bacterium copies its genome. Each division is a chance for an error, and each error is a chance for a stored bit to be lost. Redundancy helps only while the intact copy is still in the population.</textarea>
+        <label>Copies R <output id="a_R"></output><input type="range" name="copies" min="1" max="4" value="2"></label>
+        <label>Mutation rate u <output id="a_u"></output><input type="range" name="logu" min="-7" max="-4" step="0.25" value="-5"></label>
+        <label>Selection s <output id="a_s"></output><input type="range" name="s" min="0" max="0.03" step="0.0025" value="0"></label>
+        <label>Coverage C <output id="a_C"></output><input type="range" name="coverage" min="2" max="100" value="30"></label>
+        <label>Outer RS parity <output id="a_m"></output><input type="range" name="parity" min="0" max="20" value="0"></label>
+        <label>Final generation <output id="a_g"></output><input type="range" name="generations" min="300" max="6000" step="300" value="3000"></label>
+        <fieldset class="seg-control">
+          <legend>Decoder</legend>
+          <label><input type="radio" name="decoder" value="paper"> Report (majority)</label>
+          <label><input type="radio" name="decoder" value="crc" checked> CRC-filtered</label>
+        </fieldset>
+        <button type="submit" class="primary">Store, evolve &amp; read back</button>
+        <p class="muted small" id="arcStatus"></p>
+      </form>
+      <div class="card">
+        <h3>Read-back over time</h3>
+        <p class="muted small">Each square is one 20-byte block:
+          <span class="key ok"></span> recovered <span class="key lost"></span> lost
+          <span class="key corrupt"></span> wrong but passed CRC.</p>
+        <div id="arcSnapshots" class="snapshots"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- EXTENSIONS ---------------------------------------------------------->
+  <section id="tab-extensions" class="tab" role="tabpanel">
+    <div class="grid-2">
+      <div class="card">
+        <h3>A decoder that uses its CRC</h3>
+        <p class="muted small">The report's rule accepts a fragment only if intact reads outnumber damaged ones.
+          A decoder that discards CRC-failing reads needs just one intact error-free read.
+          u = 10<sup>&minus;6</sup>, s = 0, R = 1.</p>
+        <div id="chartCrc" class="chart"></div>
+        <p class="note" id="noteCrc"></p>
+      </div>
+      <div class="card">
+        <h3>Outer Reed&ndash;Solomon code vs more copies</h3>
+        <p class="muted small">Full-file recovery at u = 10<sup>&minus;6</sup>, s = 0. RS(255,200) adds 55 parity fragments;
+          any 200 of 255 rebuild the file.</p>
+        <div id="chartRs" class="chart"></div>
+        <p class="note" id="noteRs"></p>
+      </div>
+      <div class="card">
+        <h3>Linked failures across copies</h3>
+        <p class="muted small">Adds damage that hits every copy of a fragment at once (deletion, recombination)
+          at 20% of the per-copy rate. Independent-copy models leave this out.</p>
+        <div id="chartLinked" class="chart"></div>
+        <p class="note" id="noteLinked"></p>
+      </div>
+      <div class="card">
+        <h3>The cost of redundancy</h3>
+        <p class="muted small">Nominal payload density, counting every inserted base.</p>
+        <div class="table-wrap"><table id="densityTable" class="data"></table></div>
+        <p class="note">An outer code buys whole-file reliability for a 27.5% density cost, where a second copy costs 50%.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>Model and parameters follow &ldquo;Assessing Digital Data Storage in Microbial Genomes Through Statistical Simulation&rdquo;.
+    Simulated results describe the model, not a biological measurement.</p>
+</footer>
+
+<div id="tooltip" class="tooltip" role="status" aria-live="polite" hidden></div>
+<script src="/app.js"></script>
+</body>
+</html>
